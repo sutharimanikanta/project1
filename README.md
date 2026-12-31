@@ -115,3 +115,78 @@ errors, and timestamps. Stable job fingerprints detect duplicate posts.
 `st.session_state` contains only dashboard selections and widget state;
 restarting Streamlit therefore does not repeat completed expensive generation
 and previously processed applications remain available under **Tracking**.
+
+## Technical Project Knowledge
+
+### Q1. Architecture & Workflow
+
+The canonical Job Parser is a Streamlit application centered on `main.py`,
+`WorkflowOrchestrator`, `ApplicationTracker`, `ApplicationRouter` and Pydantic
+state models. It accepts pasted job posts, extracts structured jobs, filters
+and evaluates them, assigns an application route, and prepares email or Google
+Form workflows for human review.
+
+The flow is: `main.py` creates the tracker/orchestrator; `parser.py` separates
+postings and calls Groq; `job_filter.py` filters posts; `decision_agent.py`
+evaluates against the candidate profile; `application_router.py` categorizes
+EMAIL, GOOGLE_FORM, BOTH or MANUAL_REVIEW; `application_tracker.py` persists
+state in SQLite; form/email modules produce reviewable artifacts.
+
+### Q2. Technical Decisions
+
+Streamlit provides the consolidated dashboard. Pydantic validates extracted
+jobs, decisions, form drafts, email drafts and application state. SQLite
+supports persistent tracking and recovery without a separate database service.
+
+Groq handles extraction, decision and answer generation, while tests mock
+external dependencies. Playwright is guarded local automation, not unattended
+submission. Separate browser profiles and explicit sign-in/MFA handling avoid
+copying personal browser data.
+
+Compared with the original demo copy, this canonical version has stronger
+Playwright/browser handling, candidate positioning, answer redrafting and
+tracking/recovery behavior.
+
+### Q3. Core Implementation & Engineering
+
+`ApplicationTracker.initialize()` creates applications, remembered answers,
+settings and conversation tables with foreign-key and WAL behavior.
+Deterministic fingerprints detect duplicate posts.
+
+`WorkflowOrchestrator.process_text()` parses and processes a batch,
+`process_batch()` isolates per-job failures, `_process_job()` applies filtering,
+AI decisions and routing, and `approve_and_prepare()` prepares approved workflows.
+`select_for_preparation()` prevents rejected or filtered jobs from progressing.
+
+`parser.py` identifies posting boundaries, chunks large text and validates
+LLM JSON. `decision_agent.py` uses a zero-temperature structured request.
+`form_extractor.py` extracts Google Form questions and validates required
+answers.
+
+### Q4. Challenges & Debugging
+
+The code handles extraction failures, structured-output failures, duplicate
+jobs, routing ambiguity and per-job evaluation errors. Form processing validates
+missing answers and browser authentication state.
+
+Limitations include:
+
+- Live Groq output, browser compatibility and Google sign-in flows are not
+  verified by test execution.
+- Browser automation depends on installed browser executables.
+- CAPTCHA and account/MFA conditions require manual intervention.
+- No benchmark exists for parsing or candidate-decision accuracy.
+
+### Q5. Evaluation & Improvements
+
+Tests cover parsing, form extraction, routing/tracking, answer and workflow
+behavior using temporary databases and mocked dependencies. They do not send
+email or submit real forms. Pass/fail results were not executed in this update.
+
+Potential improvements include:
+
+- Add labeled parsing and decision benchmarks.
+- Add Playwright tests against mock forms.
+- Add provider latency and JSON-failure metrics.
+- Expand recovery and concurrent-session tests.
+- Add answer-quality evaluation against accepted/redrafted choices.
